@@ -56,7 +56,7 @@ are its subpackages.
 | Package | Role | Status |
 |---|---|---|
 | `internal/storage` | Driven port: `Engine`, `Iterator`, shared errors | ✅ Phase 00 |
-| `internal/storage/naive` | Adapter: append-only text log, linear scans | ⬜ Phase 00 |
+| `internal/storage/naive` | Adapter: append-only text log, linear scans | ✅ Phase 00 |
 | `internal/storage/storagetest` | Contract test suite every adapter must pass | ⬜ Phase 01 |
 | `cmd/houndd` | Server binary; composition root | ⬜ Phase 01 |
 | `cmd/hound` | CLI client | ⬜ Phase 01 |
