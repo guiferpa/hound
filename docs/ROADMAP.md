@@ -1,0 +1,83 @@
+# Roadmap
+
+Target: a working client-server relational database, built in ~56 hours
+(about 2h/day from 2027-01-01 to 2027-01-28), with 2027-01-29..31 reserved for
+review before the interview on ~2027-01-31.
+
+Each milestone leaves a fully working database; later phases make it better,
+never make it work for the first time.
+
+Status: ⬜ planned · 🔨 in progress · ✅ done
+
+## Phases
+
+| # | Phase | Data structures & algorithms | Est. | Σ | Status |
+|---|---|---|---|---|---|
+| 00 | **Why a database?** A naive file-backed store plus tests that expose its failures | linear scan O(n), torn writes | 2h | 2h | ⬜ |
+| 01 | **Skeleton**: `cmd/houndd`, `cmd/hound`, the ordered key-value **storage port** and its contract test suite | interface design | 2h | 4h | ⬜ |
+| 02 | **Skip list** in-memory storage adapter | skip list, randomized O(log n) | 3h | 7h | ⬜ |
+| 03 | SQL **lexer** | finite automaton | 2h | 9h | ⬜ |
+| 04 | SQL **parser**: recursive descent, Pratt expressions, AST | trees, recursion, precedence | 4h | 13h | ⬜ |
+| 05 | **Catalog**, row and key encoding, **Volcano** executor | iterators, varint, order-preserving keys | 5h | 18h | ⬜ |
+| 06 | **Wire protocol**, TCP server, CLI client | length-prefixed framing, concurrency | 4h | 22h | ⬜ |
+| | 🏁 **Milestone A**: client-server database, in memory | | | | |
+| 07 | **Pager**: 4 KiB slotted pages, free list | on-disk layout, linked list | 4h | 26h | ⬜ |
+| 08 | **Buffer pool** with LRU eviction, compared against Clock | hash map + doubly linked list | 3h | 29h | ⬜ |
+| 09 | **B+Tree** storage adapter: search, insert with split, range scan, delete without rebalancing | B+Tree, binary search | 6h | 35h | ⬜ |
+| | 🏁 **Milestone B**: persistent database | | | | |
+| 10 | `ORDER BY` with **external merge sort** | min-heap, k-way merge | 4h | 39h | ⬜ |
+| 11 | `JOIN`: nested loop, **hash join**, sort-merge join, with benchmark | hashing, two pointers | 5h | 44h | ⬜ |
+| 12 | **Write-ahead log** and crash recovery: CRC32, fsync, checkpoint | append-only log, checksums | 5h | 49h | ⬜ |
+| 13 | **Transactions**: `BEGIN` / `COMMIT` / `ROLLBACK`, single writer | atomicity, isolation | 3h | 52h | ⬜ |
+| | 🏁 **Milestone C**: ACID database · ✂️ **cut line (interview)** | | | | |
+| 14 | **Secondary indexes**: `CREATE INDEX`, index selection | secondary B+Tree | 4h | 56h | ⬜ |
+| 15 | **LSM-Tree** storage adapter: memtable, SSTables, bloom filter, compaction | bloom filter, k-way merge | 7h | 63h | ⬜ |
+
+Stretch, in priority order: B+Tree rebalancing on delete → extendible hashing
+index (`USING HASH`) → leader-follower replication via WAL shipping → MVCC →
+Postgres wire protocol.
+
+## Calendar
+
+| Week | Dates | Phases |
+|---|---|---|
+| 1 | 01-01 .. 01-07 | 00–04 |
+| 2 | 01-08 .. 01-14 | 05–07 (Milestone A ~01-11) |
+| 3 | 01-15 .. 01-21 | 08–10 (Milestone B) |
+| 4 | 01-22 .. 01-28 | 11–13 (Milestone C) |
+| — | 01-29 .. 01-31 | review phase docs, mock interviews |
+
+## Decision log
+
+Settled with the user on 2027-01-01. Reopen only by explicit decision.
+
+- **Goal.** The project teaches the data structures and algorithms inside a
+  database, plus the system design around them; every phase is chosen for that.
+- **Architecture.** Hexagonal: the storage port is an ordered key-value
+  interface (`Get`, `Put`, `Delete`, range `Scan`). The relational layer encodes
+  rows as `tableID | primaryKey → row`, as CockroachDB, TiDB and MyRocks do.
+  Adapters: skip list (memory), B+Tree (disk, primary), LSM-Tree. One contract
+  test suite runs against every adapter.
+- **Table model.** The B+Tree is clustered (rows live in leaves, keyed by
+  primary key), like SQLite and InnoDB. Postgres's heap-plus-index model is
+  covered in docs as a comparison only.
+- **Durability.** Write-ahead log with crash recovery; transactions allow one
+  writer at a time. MVCC is stretch.
+- **SQL subset.** Types `INTEGER` (int64), `TEXT`, `BOOLEAN`, `NULL`.
+  Statements `CREATE TABLE` (single-column primary key required), `DROP TABLE`,
+  `INSERT`, `SELECT` with `WHERE` (`= != < <= > >=`, `AND` / `OR` / `NOT`),
+  `ORDER BY`, `LIMIT`, `JOIN`, `UPDATE`, `DELETE`, `CREATE INDEX`. No query
+  optimizer beyond index selection.
+- **Execution.** Client-server from Milestone A on: own length-prefixed binary
+  protocol, `houndd` server, `hound` CLI client. One goroutine per connection;
+  a global `sync.RWMutex` where reads take `RLock` per statement and a write
+  transaction holds `Lock` from `BEGIN` to `COMMIT`.
+- **B+Tree delete.** Removes keys without merging underfull nodes; rebalancing
+  is stretch, and the trade-off is explained in the phase doc.
+- **Dependencies.** Standard library only, with the structures under study
+  hand-rolled (see `AGENTS.md`).
+- **Prior art.** The user's `aurora` compiler is read as reference only; its
+  module pulls third-party dependencies, so nothing is imported.
+- **Docs.** English, one file per phase under `docs/phases/`, from the template,
+  each ending with an interview angle.
+- **Git.** Small commits on `main`, annotated tag `phase-NN` per finished phase.
