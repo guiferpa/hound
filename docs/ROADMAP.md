@@ -68,6 +68,11 @@ Decided at the kickoff of the phase named, then moved to the decision log.
   text and re-parse it on startup (SQLite style), or store the catalog as
   system tables in Hound's own row format (PostgreSQL style). Options and
   trade-offs in `ARCHITECTURE.md`, "How catalog values are encoded".
+- **Catalog cache and ids** (Phase 05): start without the cache, reading
+  catalog entries from storage on every statement, benchmark it, then add the
+  in-memory map and measure the gain (naive first, then optimize). Allocate
+  table and index ids from a counter that only grows, so ids are never
+  reused. See `ARCHITECTURE.md`, "The catalog cache".
 
 ## Decision log
 

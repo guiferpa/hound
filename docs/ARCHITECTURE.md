@@ -286,38 +286,120 @@ PostgreSQL gives its catalog tables fixed OIDs known at compile time.
 
 ### The catalog cache
 
-Every statement must turn a table name into its id before it can build a
-single key, but that lookup never touches storage. The catalog is read from
-disk once and kept in memory:
+Data lives in two places, and the difference matters here:
+
+- **Disk**, the file: permanent, and the source of truth. The key-value
+  pairs, catalog entries included, live here (for the naive store, in
+  `naive.log`).
+- **RAM**, the variables of the running server: temporary, gone when the
+  process exits.
+
+The catalog cache is a plain Go map in RAM, holding a copy of the catalog
+entries. It is not stored in the file and is not part of the key-value store:
+
+```go
+type tableInfo struct {
+	id      byte     // 0x07
+	columns []string // [id name age]
+}
+
+var catalog map[string]tableInfo // "users" → {0x07, [id name age]}
+```
+
+Only the catalog is copied. Table rows stay on disk.
+
+#### Filling it at startup
+
+Right after opening the storage engine, before accepting a connection, the
+server scans the catalog prefix and fills the map:
+
+```go
+func loadCatalog(engine storage.Engine) (map[string]tableInfo, error) {
+	catalog := map[string]tableInfo{}
+	it, err := engine.Scan([]byte{0x00}, []byte{0x01}) // every key starting with 00
+	if err != nil {
+		return nil, err
+	}
+	defer it.Close()
+	for it.Next() {
+		name := string(it.Key()[1:])          // drop the 00 prefix: "users"
+		info, err := decodeSchema(it.Value()) // bytes → {id, columns}
+		if err != nil {
+			return nil, err
+		}
+		catalog[name] = info
+	}
+	return catalog, it.Err()
+}
+```
+
+On the twelve-line `naive.log` from the walkthrough, `Scan(00, 01)`:
+
+1. Replays the whole file into its live state, applying last-write-wins and
+   tombstones.
+2. Keeps only keys in `[00, 01)`: `00 6f7264657273` ("orders"),
+   `00 7573657273` ("users") and `00 7573657273 5f616765` ("users_age"). Row
+   keys (`07…`) and index keys (`08…`) are dropped.
+3. Returns those three pairs in key order.
+
+The map ends up holding `orders → 09`, `users → 07` and `users_age → 08`. A
+dropped table never reaches the loop, because its catalog key carries a
+tombstone; an empty file yields an empty map.
+
+That scan read all twelve lines to find three entries, which is the naive
+store's cost. A B+Tree jumps straight to the start of the `00` range and reads
+only the catalog: O(log n + k) for k tables. The reserved prefix plus ordered
+keys is what makes that possible.
+
+#### Translating a name on every statement
+
+`SELECT * FROM users WHERE id = 1`:
 
 ```
-Startup (once)                          Each statement
-──────────────                          ──────────────
-Scan(00, 01) on disk                    SELECT * FROM users WHERE id = 1
-   │                                           │
-   ▼                                           ▼
-in-memory catalog ──────────────────▶   catalog["users"] → id 07   (hash map, RAM)
-  "users"     → {id 07, columns}               │
-  "users_age" → {id 08, on users(age)}         ▼
-  "orders"    → {id 09, columns}        Get(07 8000000000000001)   (the only storage access)
+1. Parse         table "users", id = 1
+2. Catalog map   catalog["users"] → {id: 07, columns: [id name age]}   RAM
+3. Build key     07 + encode(1)   → 07 8000000000000001
+4. Storage       engine.Get(07 8000000000000001)                       disk
+5. Decode        value + columns  → id=1, name='ana', age=31
 ```
 
-- **Startup:** one scan of the catalog prefix fills an in-memory hash map.
-- **Each statement:** names resolve once, while the statement is planned
-  (*binding*), not once per row: an average O(1) map lookup in RAM.
-- **DDL** (`CREATE`, `DROP`): writes the catalog keys in storage and updates
-  the cache, so the two never disagree.
+Step 2 is the translation from name to id, resolved once per statement while
+it is planned (*binding*), never once per row. Only step 4 touches storage.
 
-Reading the catalog from storage on every statement would cost a storage
-lookup each time: O(n) in the naive store, O(log n) in a B+Tree.
+Without the cache, step 2 would become `engine.Get(00 7573657273)` plus a
+decode: still correct, just slower (a whole-file read per statement in the
+naive store, O(log n) in a B+Tree). The cache is purely an optimization.
 
-The hard part is **cache invalidation**: when one connection changes the
-schema, how do the others learn? Hound runs as a single server process that
-owns the cache, so DDL simply updates it. Systems where many processes share
-the data need more: PostgreSQL broadcasts invalidation messages to every
-backend's *relcache* and *syscache*, and SQLite keeps a **schema cookie**, a
-counter in the file header that every DDL bumps and every connection checks
-before running a statement, reloading the schema when it changed.
+#### Keeping it right: invalidation
+
+Every DDL statement writes the catalog keys in storage and updates the map in
+the same step. Any DDL changes what the map holds, not only a rename, and a
+stale copy breaks things in different ways:
+
+| DDL the cache missed | Consequence of the stale copy |
+|---|---|
+| `CREATE INDEX` | Inserts skip the new index, so index lookups silently miss rows |
+| `ALTER TABLE ... ADD COLUMN` | Rows are written or decoded with the wrong column list |
+| `DROP TABLE` then `CREATE TABLE` reusing the id | Rows of the old table land inside the new one |
+| `CREATE TABLE` | A spurious "table not found" |
+| `RENAME TABLE` | The old name still resolves; no data is affected |
+
+Hound runs as one server process that owns the map, so updating it alongside
+every DDL is enough. Systems where many processes share the data need more:
+PostgreSQL broadcasts invalidation messages to every backend's *relcache* and
+*syscache*, and SQLite keeps a **schema cookie**, a counter in the file header
+that every DDL bumps and every connection checks before each statement.
+
+Two design rules fall out of this table:
+
+- **Keys use ids, never names.** Renaming `users` rewrites one catalog entry;
+  the rows under `07` stay untouched. Keying by name would mean rewriting
+  every row and index entry of the table. Filesystems separate inodes from
+  file names for the same reason.
+- **Ids are never reused.** Then a stale reference points at a table that no
+  longer exists, a visible error, instead of at a different table, silent
+  corruption. PostgreSQL OIDs and CockroachDB descriptor ids are allocated
+  the same way.
 
 ### How catalog values are encoded (open)
 
