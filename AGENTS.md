@@ -98,6 +98,9 @@ someone reading it cold.
 - **Body.** Fill every section of
   [`.github/pull_request_template.md`](.github/pull_request_template.md),
   including links to the previous and next PRs in the stack.
+- **Track.** Right after opening a PR, add its row to
+  [`docs/PROGRESS.md`](docs/PROGRESS.md) (step, title, link, live state badge)
+  in a commit on the same branch, under the phase's heading.
 - **Merge.** The user reviews and merges bottom-up with a merge commit, so every
   commit survives in `main`. Only the user merges; reach `main` through PRs.
 - **Restack.** When a lower branch changes, rebase the branches above it with

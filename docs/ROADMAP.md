@@ -7,7 +7,8 @@ review before the interview on ~2027-01-31.
 Each milestone leaves a fully working database; later phases make it better,
 never make it work for the first time.
 
-Status: ⬜ planned · 🔨 in progress · ✅ done
+Status: ⬜ planned · 🔨 in progress · ✅ done. Step-by-step progress, with
+every pull request, lives in [`PROGRESS.md`](PROGRESS.md).
 
 ## Phases
 
