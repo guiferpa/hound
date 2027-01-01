@@ -61,7 +61,7 @@ are its subpackages.
 | `internal/storage/naive` | Adapter: append-only text log, linear scans | ✅ Phase 00 |
 | `internal/storage/storagetest` | Contract test suite every adapter must pass | ⬜ Phase 01 |
 | `cmd/houndd` | Server binary; composition root | ⬜ Phase 01 |
-| `cmd/hound` | CLI client | ⬜ Phase 01 |
+| `cmd/hound` | CLI client; `hound kv` opens a storage adapter directly, a second composition root for debugging | ⬜ Phase 01 |
 | `internal/storage/skiplist` | Adapter: in-memory skip list | ⬜ Phase 02 |
 | `internal/sql/lexer`, `parser`, `ast` | SQL front end | ⬜ Phases 03–04 |
 | `internal/engine` | Core and driving port (`DB`) | ⬜ Phase 05 |
