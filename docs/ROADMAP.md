@@ -15,7 +15,7 @@ every pull request, lives in [`PROGRESS.md`](PROGRESS.md).
 | # | Phase | Data structures & algorithms | Est. | Σ | Status |
 |---|---|---|---|---|---|
 | 00 | **[Why a database?](phases/00-why-a-database.md)** The ordered key-value **storage port**, a naive append-only file adapter, and tests that expose its failures | linear scan O(n), torn writes | 3h | 3h | ✅ |
-| 01 | **Skeleton**: storage contract test suite, `cmd/houndd` stub, `hound kv` debug commands (`put`/`get`/`del`/`scan`) over the naive store, import-direction check | interface design, contract tests | 2h | 5h | ⬜ |
+| 01 | **Skeleton**: storage contract test suite, `cmd/houndd` stub, `hound kv` debug commands (`put`/`get`/`del`/`scan`) over the naive store, in dev builds only (`-tags dev`), import-direction check | interface design, contract tests | 2h | 5h | ⬜ |
 | 02 | **Skip list** in-memory storage adapter | skip list, randomized O(log n) | 3h | 8h | ⬜ |
 | 03 | SQL **lexer** | finite automaton | 2h | 10h | ⬜ |
 | 04 | SQL **parser**: recursive descent, Pratt expressions, AST | trees, recursion, precedence | 4h | 14h | ⬜ |
@@ -103,13 +103,19 @@ Settled with the user on 2027-01-01. Reopen only by explicit decision.
   transaction holds `Lock` from `BEGIN` to `COMMIT`.
 - **B+Tree delete.** Removes keys without merging underfull nodes; rebalancing
   is stretch, and the trade-off is explained in the phase doc.
-- **Debug KV CLI.** Phase 01 gives `cmd/hound` a `kv` subcommand
-  (`hound kv put|get|del|scan`) that opens the naive store's file directly,
-  so the storage engine can be used by hand before SQL exists: watch the log
-  grow, see tombstones, reproduce a torn write. It stays as a debugging tool
-  once SQL arrives, showing the keys a statement produced. It bypasses the
-  server, so it must not share a file with a running `houndd`: that is the
-  lost update from Phase 00. Costs 1h, added to Phase 01.
+- **Debug KV CLI.** The production `hound` binary is only a client: it
+  speaks SQL to `houndd` over the network and never opens a data file. For
+  testing the storage engine by hand before SQL exists, Phase 01 adds a `kv`
+  subcommand (`hound kv put|get|del|scan`) compiled only with the build tag
+  `dev` (`make dev`). It opens the naive store's file directly, embedded
+  style, so it lets you watch the log grow, see tombstones and reproduce a
+  torn write; later it shows the keys a SQL statement produced. Keeping it
+  out of production builds means the binary users run has no back door
+  around the server, with no discipline required. The cost, code that the
+  default build never compiles, is covered by `make check` also linting,
+  building and testing with `-tags dev`. It must never point at a file a
+  running `houndd` owns: that is the lost update from Phase 00. Costs 1h,
+  added to Phase 01.
 - **Dependencies.** Standard library only, with the structures under study
   hand-rolled (see `AGENTS.md`).
 - **Prior art.** The user's `aurora` compiler is read as reference only; its
