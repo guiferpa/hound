@@ -16,6 +16,10 @@ GOLANGCI_LINT_VERSION := v2.14.0
 GOLANGCI_LINT_COMMIT := 114493f9b3e7257d29e4130f2b4a4aadefbb6845
 LINTER := $(BIN_DIR)/golangci-lint-$(GOLANGCI_LINT_VERSION)
 
+# Flashcards: one TSV per phase (id, front, back, tags), header row first.
+CARDS     := $(sort $(wildcard docs/cards/*.tsv))
+ANKI_FILE := dist/hound-anki.txt
+
 .DEFAULT_GOAL := help
 
 .PHONY: help
@@ -24,7 +28,7 @@ help: ## List available targets
 		awk 'BEGIN {FS = ":.*## "} {printf "  %-12s %s\n", $$1, $$2}'
 
 .PHONY: check
-check: lint build test ## Run the gate every commit must pass
+check: lint cards-check build test ## Run the gate every commit must pass
 
 .PHONY: lint
 lint: $(LINTER) ## Run linters and formatting checks
@@ -51,9 +55,25 @@ cover: ## Report test coverage per function
 	$(GO) test -coverprofile=coverage.out $(PKGS)
 	$(GO) tool cover -func=coverage.out
 
+.PHONY: cards
+cards: cards-check ## Build the Anki import file from docs/cards
+	@mkdir -p $(dir $(ANKI_FILE))
+	@{ printf '#separator:tab\n#html:true\n#notetype:Basic\n#deck:Hound\n#guid column:1\n#tags column:4\n'; \
+		for f in $(CARDS); do tail -n +2 "$$f"; done; } > $(ANKI_FILE)
+	@echo "wrote $(ANKI_FILE): $$(grep -vc '^#' $(ANKI_FILE)) cards; import it in Anki with File > Import"
+
+.PHONY: cards-check
+cards-check: ## Validate flashcard files: header, 4 fields per row, unique ids
+	@[ -z "$(CARDS)" ] || awk -F'\t' ' \
+		FNR == 1 { if ($$0 != "id\tfront\tback\ttags") { print FILENAME ": bad header"; bad = 1 }; next } \
+		NF != 4 { print FILENAME ":" FNR ": " NF " fields, want 4"; bad = 1 } \
+		$$1 !~ /^hound-[0-9][0-9]-[0-9][0-9][0-9]$$/ { print FILENAME ":" FNR ": bad id " $$1; bad = 1 } \
+		seen[$$1]++ { print FILENAME ":" FNR ": duplicate id " $$1; bad = 1 } \
+		END { exit bad }' $(CARDS)
+
 .PHONY: clean
-clean: ## Remove build and coverage artifacts
-	rm -rf bin coverage.out
+clean: ## Remove build, coverage and flashcard artifacts
+	rm -rf bin dist coverage.out
 
 .PHONY: clean-tools
 clean-tools: ## Remove project-local tools; they reinstall on demand

@@ -48,6 +48,18 @@ Postgres wire protocol.
 | 4 | 01-22 .. 01-28 | 11–13 (Milestone C) |
 | — | 01-29 .. 01-31 | review phase docs, mock interviews |
 
+## Review routine
+
+Spaced repetition keeps early phases fresh until the interview.
+
+- **Daily, 10–15 min:** review the Anki deck. Rebuild it with `make cards` and
+  import `dist/hound-anki.txt` (File → Import); re-importing updates existing
+  cards by id instead of duplicating them.
+- **Weekly, Sunday, 20 min:** explain out loud, in English, the "Interview
+  angle" of each phase finished that week. Anki trains recall; speaking trains
+  explanation, which is what the interview tests.
+- **01-29 .. 01-31:** filter the deck by `hound::interview` and `hound::big-o`.
+
 ## Decision log
 
 Settled with the user on 2027-01-01. Reopen only by explicit decision.
@@ -100,6 +112,11 @@ Settled with the user on 2027-01-01. Reopen only by explicit decision.
 - **CI.** GitHub Actions runs `make check` on every pull request, whatever its
   base, so each step of a stack gets its own result and uses the same pinned
   linter as a laptop.
+- **Review.** Flashcards live in the repository as one TSV per phase, added
+  with each step PR, and `make cards` turns them into an Anki import file with
+  stable ids. Chosen over writing our own spaced-repetition tool, which would
+  compete with the database for the time budget; it stays a possible
+  post-interview stretch (SM-2 scheduling with a min-heap of due dates).
 - **Git.** Each phase is split into steps of one concept each (~400 changed
   lines at most, tests excluded). Each step is a stacked PR whose body is study
   material; the user merges bottom-up with merge commits. An annotated tag

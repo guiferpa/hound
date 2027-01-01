@@ -11,3 +11,6 @@
 
 # Project-local tools installed by the Makefile
 /.bin/
+
+# Generated flashcard import file
+/dist/

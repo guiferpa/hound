@@ -98,6 +98,12 @@ someone reading it cold.
 - **Body.** Fill every section of
   [`.github/pull_request_template.md`](.github/pull_request_template.md),
   including links to the previous and next PRs in the stack.
+- **Cards.** Every step PR adds 3 to 6 flashcards to its phase's file in
+  `docs/cards/` (`NN-slug.tsv`), drawn from its "Check yourself" answers and
+  Big-O tables. One fact per card, answer in one or two sentences; ids are
+  `hound-NN-SSS`, never reused or renumbered, because Anki updates cards by id.
+  Tags: `hound::phase-NN` plus topic tags such as `hound::big-o`,
+  `hound::concept`, `hound::interview`.
 - **Track.** Right after opening a PR, add its row to
   [`docs/PROGRESS.md`](docs/PROGRESS.md) (step, title, link, live state badge)
   in a commit on the same branch, under the phase's heading.
