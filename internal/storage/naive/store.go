@@ -1,10 +1,18 @@
 // Package naive is the simplest storage engine that could work: an
 // append-only text file that every read scans from the start.
 //
-// It exists to fail. Writes are cheap appends, but every Get reads the whole
-// file, the file grows with every overwrite and delete, a crash mid-write
-// leaves a torn line, and nothing makes two writes atomic together. Each
-// later engine in Hound answers one of these failures.
+// The name follows the computer science sense of "naive": the most direct
+// solution, written with none of the field's techniques, like naive string
+// search or naive recursive Fibonacci. It is naive because it assumes
+// nothing goes wrong: the data stays small, the process never crashes
+// mid-write, there is a single writer, disk space is endless, and related
+// writes never get split apart.
+//
+// It exists to fail, and to be measured against. Writes are cheap appends,
+// but every Get reads the whole file, the file grows with every overwrite
+// and delete, a crash mid-write leaves a torn line, and nothing makes two
+// writes atomic together. Each later engine in Hound answers one of these
+// failures, and benchmarks compare it against this baseline.
 package naive
 
 import (
