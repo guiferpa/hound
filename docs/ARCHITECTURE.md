@@ -112,30 +112,132 @@ learn what a table is.
 ### One keyspace, separated by prefixes
 
 There is **one** storage engine holding everything. Tables, indexes and the
-catalog share a single ordered keyspace and are told apart by key prefix, the
-way folders share one disk. Take this schema:
+catalog share a single ordered keyspace and are told apart by key **prefix**.
 
-```sql
-CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, age INTEGER);
-INSERT INTO users VALUES (1, 'ana', 30), (2, 'bia', 25);
-CREATE INDEX users_age ON users (age);
+In the notation below, `|` separates the **parts of one key**; it never
+separates two keys. The key is the whole byte string:
+
+- `0|users` is the key `00 7573657273` ("users" after the byte `00`).
+- `0|users_age` is the key `00 7573657273 5f616765`.
+
+They are two different keys that happen to **start** the same way, like the
+phone numbers (11) 9999-0001 and (11) 9999-0002, or the paths
+`/catalog/users` and `/catalog/users_age`. Uniqueness applies to the whole
+key. The shared prefix is the point: every key starting with `0` sorts
+together, so `Scan(0, 1)` returns the entire catalog.
+
+### Walkthrough: from SQL to persisted state
+
+Conventions for this example:
+
+- `0` is the catalog's reserved prefix. Table `users` gets id `7` and index
+  `users_age` gets id `8`; the numbers are arbitrary, picked so they do not
+  look like primary key values.
+- Keys are shown in notation, with their bytes in parentheses, one hex group
+  per part. Integers take 8 bytes big-endian with the sign bit flipped, so
+  `1` is `8000000000000001`: the order-preserving encoding described below.
+- Values are shown readable; on disk they are bytes too.
+- Tables list the keyspace in key order, which is byte order.
+
+The exact encoding is settled in Phase 05; this one is illustrative.
+
+**1.** `CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, age INTEGER);`
+
+Storage: `Put(0|users, schema)`.
+
+| Key | Value |
+|---|---|
+| `0\|users` (`00 7573657273`) | `{id: 7, columns: id INT PK, name TEXT, age INT}` |
+
+**2.** `INSERT INTO users VALUES (1, 'ana', 30), (2, 'bia', 25);`
+
+Storage: `Put(7|1, row)`, `Put(7|2, row)`. The primary key lives in the key,
+so the value holds only the other columns.
+
+| Key | Value |
+|---|---|
+| `0\|users` (`00 7573657273`) | `{id: 7, columns: ...}` |
+| `7\|1` (`07 8000000000000001`) | `('ana', 30)` |
+| `7\|2` (`07 8000000000000002`) | `('bia', 25)` |
+
+**3.** `CREATE INDEX users_age ON users (age);`
+
+Storage: `Put(0|users_age, definition)`, then the index is filled by scanning
+the table, `Scan(7, 8)`, and writing one entry per row.
+
+| Key | Value |
+|---|---|
+| `0\|users` (`00 7573657273`) | `{id: 7, columns: ...}` |
+| `0\|users_age` (`00 7573657273 5f616765`) | `{id: 8, on: users(age)}` |
+| `7\|1` (`07 8000000000000001`) | `('ana', 30)` |
+| `7\|2` (`07 8000000000000002`) | `('bia', 25)` |
+| `8\|25\|2` (`08 8000000000000019 8000000000000002`) | ∅ |
+| `8\|30\|1` (`08 800000000000001e 8000000000000001`) | ∅ |
+
+Index entries sort by age (25 before 30), not by id: that is what makes
+`WHERE age = 30` a short range scan. `0|users` sorts before `0|users_age`
+because a key sorts before every longer key it is a prefix of.
+
+**4.** `UPDATE users SET age = 31 WHERE id = 1;`
+
+One statement, three storage operations, because the index must follow the
+row: `Put(7|1, ('ana', 31))`, `Delete(8|30|1)`, `Put(8|31|1, ∅)`.
+
+| Key | Value |
+|---|---|
+| `0\|users` (`00 7573657273`) | `{id: 7, columns: ...}` |
+| `0\|users_age` (`00 7573657273 5f616765`) | `{id: 8, on: users(age)}` |
+| `7\|1` (`07 8000000000000001`) | `('ana', 31)` |
+| `7\|2` (`07 8000000000000002`) | `('bia', 25)` |
+| `8\|25\|2` (`08 8000000000000019 8000000000000002`) | ∅ |
+| `8\|31\|1` (`08 800000000000001f 8000000000000001`) | ∅ |
+
+A crash between the `Delete` and the `Put` leaves the index disagreeing with
+the table: the atomicity problem Phase 00 demonstrates and Phase 13 solves.
+
+**5.** `DELETE FROM users WHERE id = 2;`
+
+Storage: `Delete(7|2)`, `Delete(8|25|2)`.
+
+**6.** `CREATE TABLE orders (id INTEGER PRIMARY KEY, item TEXT);`
+
+Storage: `Put(0|orders, schema)`, with table id `9`. The final keyspace:
+
+| Key | Value |
+|---|---|
+| `0\|orders` (`00 6f7264657273`) | `{id: 9, columns: id INT PK, item TEXT}` |
+| `0\|users` (`00 7573657273`) | `{id: 7, columns: ...}` |
+| `0\|users_age` (`00 7573657273 5f616765`) | `{id: 8, on: users(age)}` |
+| `7\|1` (`07 8000000000000001`) | `('ana', 31)` |
+| `8\|31\|1` (`08 800000000000001f 8000000000000001`) | ∅ |
+
+`orders` sorts before `users` in the catalog because `6f` ("o") is less than
+`75` ("u").
+
+#### What the naive store keeps on disk
+
+The keyspace above is what the database **sees**. The naive store's file is
+append-only, so it keeps the whole **history**, overwritten and deleted keys
+included:
+
+```
+PUT 007573657273 <schema of users>
+PUT 078000000000000001 <('ana', 30)>
+PUT 078000000000000002 <('bia', 25)>
+PUT 0075736572735f616765 <definition of users_age>
+PUT 0880000000000000198000000000000002 <∅>
+PUT 08800000000000001e8000000000000001 <∅>
+PUT 078000000000000001 <('ana', 31)>       overwrites line 2
+DEL 08800000000000001e8000000000000001     tombstone
+PUT 08800000000000001f8000000000000001 <∅>
+DEL 078000000000000002                     tombstone
+DEL 0880000000000000198000000000000002     tombstone
+PUT 006f7264657273 <schema of orders>
 ```
 
-With `users` assigned table id 7 and `users_age` index id 8, the keyspace
-holds:
-
-```
-key              value                      what it is
-───────────────  ─────────────────────────  ─────────────────────────────
-0 | "users"      {id: 7, columns: ...}      catalog entry (prefix 0)
-0 | "users_age"  {id: 8, on: users(age)}    catalog entry
-7 | 1            ('ana', 30)                row, keyed by primary key
-7 | 2            ('bia', 25)                row
-8 | 25 | 2       ∅                          index entry: age 25 → pk 2
-8 | 30 | 1       ∅                          index entry: age 30 → pk 1
-```
-
-The layout is illustrative: the exact byte encoding is settled in Phase 05.
+Twelve lines on disk for five live keys. `SELECT * FROM users WHERE id = 1`
+becomes `Get(7|1)`, which reads all twelve lines and keeps the last match,
+line 7: `('ana', 31)`.
 
 ### Queries become key-value operations
 
