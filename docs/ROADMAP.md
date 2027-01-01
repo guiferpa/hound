@@ -1,6 +1,6 @@
 # Roadmap
 
-Target: a working client-server relational database, built in ~56 hours
+Target: a working client-server relational database, built in ~57 hours
 (about 2h/day from 2027-01-01 to 2027-01-28), with 2027-01-29..31 reserved for
 review before the interview on ~2027-01-31.
 
@@ -14,25 +14,25 @@ every pull request, lives in [`PROGRESS.md`](PROGRESS.md).
 
 | # | Phase | Data structures & algorithms | Est. | Σ | Status |
 |---|---|---|---|---|---|
-| 00 | **Why a database?** The ordered key-value **storage port**, a naive append-only file adapter, and tests that expose its failures | linear scan O(n), torn writes | 3h | 3h | 🔨 |
-| 01 | **Skeleton**: storage contract test suite, `cmd/houndd` and `cmd/hound` stubs, import-direction check | interface design, contract tests | 1h | 4h | ⬜ |
-| 02 | **Skip list** in-memory storage adapter | skip list, randomized O(log n) | 3h | 7h | ⬜ |
-| 03 | SQL **lexer** | finite automaton | 2h | 9h | ⬜ |
-| 04 | SQL **parser**: recursive descent, Pratt expressions, AST | trees, recursion, precedence | 4h | 13h | ⬜ |
-| 05 | **Catalog**, row and key encoding, **Volcano** executor | iterators, varint, order-preserving keys | 5h | 18h | ⬜ |
-| 06 | **Wire protocol**, TCP server, CLI client | length-prefixed framing, concurrency | 4h | 22h | ⬜ |
+| 00 | **[Why a database?](phases/00-why-a-database.md)** The ordered key-value **storage port**, a naive append-only file adapter, and tests that expose its failures | linear scan O(n), torn writes | 3h | 3h | ✅ |
+| 01 | **Skeleton**: storage contract test suite, `cmd/houndd` stub, `hound kv` debug commands (`put`/`get`/`del`/`scan`) over the naive store, in dev builds only (`-tags dev`), import-direction check | interface design, contract tests | 2h | 5h | ⬜ |
+| 02 | **Skip list** in-memory storage adapter | skip list, randomized O(log n) | 3h | 8h | ⬜ |
+| 03 | SQL **lexer** | finite automaton | 2h | 10h | ⬜ |
+| 04 | SQL **parser**: recursive descent, Pratt expressions, AST | trees, recursion, precedence | 4h | 14h | ⬜ |
+| 05 | **Catalog**, row and key encoding, **Volcano** executor | iterators, varint, order-preserving keys | 5h | 19h | ⬜ |
+| 06 | **Wire protocol**, TCP server, CLI client | length-prefixed framing, concurrency | 4h | 23h | ⬜ |
 | | 🏁 **Milestone A**: client-server database, in memory | | | | |
-| 07 | **Pager**: 4 KiB slotted pages, free list | on-disk layout, linked list | 4h | 26h | ⬜ |
-| 08 | **Buffer pool** with LRU eviction, compared against Clock | hash map + doubly linked list | 3h | 29h | ⬜ |
-| 09 | **B+Tree** storage adapter: search, insert with split, range scan, delete without rebalancing | B+Tree, binary search | 6h | 35h | ⬜ |
+| 07 | **Pager**: 4 KiB slotted pages, free list | on-disk layout, linked list | 4h | 27h | ⬜ |
+| 08 | **Buffer pool** with LRU eviction, compared against Clock | hash map + doubly linked list | 3h | 30h | ⬜ |
+| 09 | **B+Tree** storage adapter: search, insert with split, range scan, delete without rebalancing | B+Tree, binary search | 6h | 36h | ⬜ |
 | | 🏁 **Milestone B**: persistent database | | | | |
-| 10 | `ORDER BY` with **external merge sort** | min-heap, k-way merge | 4h | 39h | ⬜ |
-| 11 | `JOIN`: nested loop, **hash join**, sort-merge join, with benchmark | hashing, two pointers | 5h | 44h | ⬜ |
-| 12 | **Write-ahead log** and crash recovery: CRC32, fsync, checkpoint | append-only log, checksums | 5h | 49h | ⬜ |
-| 13 | **Transactions**: `BEGIN` / `COMMIT` / `ROLLBACK`, single writer | atomicity, isolation | 3h | 52h | ⬜ |
+| 10 | `ORDER BY` with **external merge sort** | min-heap, k-way merge | 4h | 40h | ⬜ |
+| 11 | `JOIN`: nested loop, **hash join**, sort-merge join, with benchmark | hashing, two pointers | 5h | 45h | ⬜ |
+| 12 | **Write-ahead log** and crash recovery: CRC32, fsync, checkpoint | append-only log, checksums | 5h | 50h | ⬜ |
+| 13 | **Transactions**: `BEGIN` / `COMMIT` / `ROLLBACK`, single writer | atomicity, isolation | 3h | 53h | ⬜ |
 | | 🏁 **Milestone C**: ACID database · ✂️ **cut line (interview)** | | | | |
-| 14 | **Secondary indexes**: `CREATE INDEX`, index selection | secondary B+Tree | 4h | 56h | ⬜ |
-| 15 | **LSM-Tree** storage adapter: memtable, SSTables, bloom filter, compaction | bloom filter, k-way merge | 7h | 63h | ⬜ |
+| 14 | **Secondary indexes**: `CREATE INDEX`, index selection | secondary B+Tree | 4h | 57h | ⬜ |
+| 15 | **LSM-Tree** storage adapter: memtable, SSTables, bloom filter, compaction | bloom filter, k-way merge | 7h | 64h | ⬜ |
 
 Stretch, in priority order: B+Tree rebalancing on delete → extendible hashing
 index (`USING HASH`) → leader-follower replication via WAL shipping → MVCC →
@@ -103,6 +103,19 @@ Settled with the user on 2027-01-01. Reopen only by explicit decision.
   transaction holds `Lock` from `BEGIN` to `COMMIT`.
 - **B+Tree delete.** Removes keys without merging underfull nodes; rebalancing
   is stretch, and the trade-off is explained in the phase doc.
+- **Debug KV CLI.** The production `hound` binary is only a client: it
+  speaks SQL to `houndd` over the network and never opens a data file. For
+  testing the storage engine by hand before SQL exists, Phase 01 adds a `kv`
+  subcommand (`hound kv put|get|del|scan`) compiled only with the build tag
+  `dev` (`make dev`). It opens the naive store's file directly, embedded
+  style, so it lets you watch the log grow, see tombstones and reproduce a
+  torn write; later it shows the keys a SQL statement produced. Keeping it
+  out of production builds means the binary users run has no back door
+  around the server, with no discipline required. The cost, code that the
+  default build never compiles, is covered by `make check` also linting,
+  building and testing with `-tags dev`. It must never point at a file a
+  running `houndd` owns: that is the lost update from Phase 00. Costs 1h,
+  added to Phase 01.
 - **Dependencies.** Standard library only, with the structures under study
   hand-rolled (see `AGENTS.md`).
 - **Prior art.** The user's `aurora` compiler is read as reference only; its
