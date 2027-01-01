@@ -258,6 +258,88 @@ Twelve lines on disk for five live keys. `SELECT * FROM users WHERE id = 1`
 becomes `Get(7|1)`, which reads all twelve lines and keeps the last match,
 line 7: `('ana', 31)`.
 
+### Rows are whole values
+
+**One row is one key-value pair.** The key is the table id plus the primary
+key; the value is the whole row, every other column encoded together:
+
+```
+key    07 8000000000000001     (users, id 1)
+value  ('ana', 31)             (name and age, packed into one byte string)
+```
+
+The storage engine never sees columns. To it the value is opaque bytes, so it
+cannot change one column inside a value; only the relational layer above the
+port knows where `age` sits. Every statement therefore writes whole pairs:
+
+| SQL | Storage call | What the naive log appends |
+|---|---|---|
+| `INSERT INTO users VALUES (3, 'carla', 40)` | `Put` of a new key | `PUT 07 8000000000000003 ('carla', 40)` |
+| `UPDATE users SET age = 32 WHERE id = 1` | `Put` of an existing key | `PUT 07 8000000000000001 ('ana', 32)` |
+| `DELETE FROM users WHERE id = 1` | `Delete` | `DEL 07 8000000000000001` |
+
+#### An UPDATE rewrites the whole row
+
+Changing one column is a read-modify-write of the entire row:
+
+```
+Relational layer                                Storage engine (naive)
+────────────────                                ──────────────────────
+1. Get(07 8000000000000001)          ─────────▶  replays the file
+                                     ◀─────────  bytes of ('ana', 31)
+2. Decode with the table's columns   →  name='ana', age=31
+3. Change age in memory              →  name='ana', age=32
+4. Re-encode the whole row           →  bytes of ('ana', 32)
+5. Put(07 8000000000000001, bytes)   ─────────▶  appends PUT 07 8000000000000001 ('ana', 32)
+```
+
+The appended line carries the name too, not just `age = 32`. Each update adds
+a complete new **version** of the row, and last-write-wins picks the current
+one:
+
+```
+PUT 07 8000000000000001 ('ana', 30)     version 1
+PUT 07 8000000000000003 ('carla', 40)
+PUT 07 8000000000000001 ('ana', 31)     version 2
+PUT 07 8000000000000001 ('ana', 32)     version 3  ← what Get returns
+```
+
+#### One file, every table interleaved
+
+Append-only is a property of the naive store (and of logs like the WAL and
+the LSM-Tree's commit log), not of the port: the B+Tree rewrites pages in
+place. Nor is the naive file split by table. It is one file in arrival order,
+with catalog entries, rows of every table and index entries mixed together:
+
+```
+PUT 00 7573657273 …          catalog
+PUT 07 8000000000000001 …    users
+PUT 00 6f7264657273 …        catalog
+PUT 09 8000000000000064 …    orders
+PUT 07 8000000000000002 …    users again
+```
+
+Only the key prefix says which table a line belongs to. Rows of `users` are
+grouped together only in the logical view, once keys are sorted.
+
+#### The alternative: one pair per column
+
+Some systems give every column its own key, so a row is several pairs:
+
+```
+07 8000000000000001 01 → 'ana'      (users, id 1, column name)
+07 8000000000000001 02 → 32         (users, id 1, column age)
+```
+
+| Layout | `UPDATE users SET age = 32` writes | Reading a whole row | Used by |
+|---|---|---|---|
+| One pair per row | the whole row `('ana', 32)` | one `Get` | SQLite, InnoDB, Hound |
+| One pair per column | only the cell `32` | a `Scan` over the row's columns | Bigtable, HBase, Cassandra; CockroachDB column families |
+
+Rows read whole favour one pair per row; columns updated independently, or
+very wide rows, favour one pair per column. Hound plans one pair per row,
+confirmed with the row encoding in Phase 05.
+
 ### Queries become key-value operations
 
 In the shorthand used here, `7|2` stands for the bytes `07 8000000000000002`.
