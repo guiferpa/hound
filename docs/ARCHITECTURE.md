@@ -130,12 +130,15 @@ together, so `Scan(0, 1)` returns the entire catalog.
 
 Conventions for this example:
 
-- `0` is the catalog's reserved prefix. Table `users` gets id `7` and index
-  `users_age` gets id `8`; the numbers are arbitrary, picked so they do not
+- `00` is the catalog's reserved prefix. Table `users` gets id `07` and index
+  `users_age` gets id `08`; the numbers are arbitrary, picked so they do not
   look like primary key values.
-- Keys are shown in notation, with their bytes in parentheses, one hex group
-  per part. Integers take 8 bytes big-endian with the sign bit flipped, so
-  `1` is `8000000000000001`: the order-preserving encoding described below.
+- Keys are always bytes, so they are shown as bytes, in hex, with a
+  human translation in parentheses. The space between groups marks the parts
+  of the key for reading only; on disk the bytes are contiguous.
+- Text becomes its ASCII bytes (`users` is `7573657273`). Integers take 8
+  bytes big-endian with the sign bit flipped, so `1` is `8000000000000001`:
+  the order-preserving encoding described below.
 - Values are shown readable; on disk they are bytes too.
 - Tables list the keyspace in key order, which is byte order.
 
@@ -143,73 +146,89 @@ The exact encoding is settled in Phase 05; this one is illustrative.
 
 **1.** `CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT, age INTEGER);`
 
-Storage: `Put(0|users, schema)`.
+Storage: `Put(00 7573657273, schema)`.
 
 | Key | Value |
 |---|---|
-| `0\|users` (`00 7573657273`) | `{id: 7, columns: id INT PK, name TEXT, age INT}` |
+| `00 7573657273` (catalog, "users") | `{id: 7, columns: id INT PK, name TEXT, age INT}` |
 
 **2.** `INSERT INTO users VALUES (1, 'ana', 30), (2, 'bia', 25);`
 
-Storage: `Put(7|1, row)`, `Put(7|2, row)`. The primary key lives in the key,
-so the value holds only the other columns.
+Storage:
+
+- `Put(07 8000000000000001, ('ana', 30))`
+- `Put(07 8000000000000002, ('bia', 25))`
+
+The primary key lives in the key, so the value holds only the other columns.
 
 | Key | Value |
 |---|---|
-| `0\|users` (`00 7573657273`) | `{id: 7, columns: ...}` |
-| `7\|1` (`07 8000000000000001`) | `('ana', 30)` |
-| `7\|2` (`07 8000000000000002`) | `('bia', 25)` |
+| `00 7573657273` (catalog, "users") | `{id: 7, columns: ...}` |
+| `07 8000000000000001` (users, id 1) | `('ana', 30)` |
+| `07 8000000000000002` (users, id 2) | `('bia', 25)` |
 
 **3.** `CREATE INDEX users_age ON users (age);`
 
-Storage: `Put(0|users_age, definition)`, then the index is filled by scanning
-the table, `Scan(7, 8)`, and writing one entry per row.
+Storage:
+
+- `Put(00 7573657273 5f616765, definition)`
+- `Scan(07, 08)` reads every row of the table, then one index entry per row:
+- `Put(08 8000000000000019 8000000000000002, ∅)`
+- `Put(08 800000000000001e 8000000000000001, ∅)`
 
 | Key | Value |
 |---|---|
-| `0\|users` (`00 7573657273`) | `{id: 7, columns: ...}` |
-| `0\|users_age` (`00 7573657273 5f616765`) | `{id: 8, on: users(age)}` |
-| `7\|1` (`07 8000000000000001`) | `('ana', 30)` |
-| `7\|2` (`07 8000000000000002`) | `('bia', 25)` |
-| `8\|25\|2` (`08 8000000000000019 8000000000000002`) | ∅ |
-| `8\|30\|1` (`08 800000000000001e 8000000000000001`) | ∅ |
+| `00 7573657273` (catalog, "users") | `{id: 7, columns: ...}` |
+| `00 7573657273 5f616765` (catalog, "users_age") | `{id: 8, on: users(age)}` |
+| `07 8000000000000001` (users, id 1) | `('ana', 30)` |
+| `07 8000000000000002` (users, id 2) | `('bia', 25)` |
+| `08 8000000000000019 8000000000000002` (index, age 25 → id 2) | ∅ |
+| `08 800000000000001e 8000000000000001` (index, age 30 → id 1) | ∅ |
 
 Index entries sort by age (25 before 30), not by id: that is what makes
-`WHERE age = 30` a short range scan. `0|users` sorts before `0|users_age`
-because a key sorts before every longer key it is a prefix of.
+`WHERE age = 30` a short range scan. `00 7573657273` sorts before
+`00 7573657273 5f616765` because a key sorts before every longer key it is a
+prefix of.
 
 **4.** `UPDATE users SET age = 31 WHERE id = 1;`
 
 One statement, three storage operations, because the index must follow the
-row: `Put(7|1, ('ana', 31))`, `Delete(8|30|1)`, `Put(8|31|1, ∅)`.
+row:
+
+- `Put(07 8000000000000001, ('ana', 31))`
+- `Delete(08 800000000000001e 8000000000000001)`
+- `Put(08 800000000000001f 8000000000000001, ∅)`
 
 | Key | Value |
 |---|---|
-| `0\|users` (`00 7573657273`) | `{id: 7, columns: ...}` |
-| `0\|users_age` (`00 7573657273 5f616765`) | `{id: 8, on: users(age)}` |
-| `7\|1` (`07 8000000000000001`) | `('ana', 31)` |
-| `7\|2` (`07 8000000000000002`) | `('bia', 25)` |
-| `8\|25\|2` (`08 8000000000000019 8000000000000002`) | ∅ |
-| `8\|31\|1` (`08 800000000000001f 8000000000000001`) | ∅ |
+| `00 7573657273` (catalog, "users") | `{id: 7, columns: ...}` |
+| `00 7573657273 5f616765` (catalog, "users_age") | `{id: 8, on: users(age)}` |
+| `07 8000000000000001` (users, id 1) | `('ana', 31)` |
+| `07 8000000000000002` (users, id 2) | `('bia', 25)` |
+| `08 8000000000000019 8000000000000002` (index, age 25 → id 2) | ∅ |
+| `08 800000000000001f 8000000000000001` (index, age 31 → id 1) | ∅ |
 
 A crash between the `Delete` and the `Put` leaves the index disagreeing with
 the table: the atomicity problem Phase 00 demonstrates and Phase 13 solves.
 
 **5.** `DELETE FROM users WHERE id = 2;`
 
-Storage: `Delete(7|2)`, `Delete(8|25|2)`.
+Storage:
+
+- `Delete(07 8000000000000002)`
+- `Delete(08 8000000000000019 8000000000000002)`
 
 **6.** `CREATE TABLE orders (id INTEGER PRIMARY KEY, item TEXT);`
 
-Storage: `Put(0|orders, schema)`, with table id `9`. The final keyspace:
+Storage: `Put(00 6f7264657273, schema)`, with table id `9`. The final keyspace:
 
 | Key | Value |
 |---|---|
-| `0\|orders` (`00 6f7264657273`) | `{id: 9, columns: id INT PK, item TEXT}` |
-| `0\|users` (`00 7573657273`) | `{id: 7, columns: ...}` |
-| `0\|users_age` (`00 7573657273 5f616765`) | `{id: 8, on: users(age)}` |
-| `7\|1` (`07 8000000000000001`) | `('ana', 31)` |
-| `8\|31\|1` (`08 800000000000001f 8000000000000001`) | ∅ |
+| `00 6f7264657273` (catalog, "orders") | `{id: 9, columns: id INT PK, item TEXT}` |
+| `00 7573657273` (catalog, "users") | `{id: 7, columns: ...}` |
+| `00 7573657273 5f616765` (catalog, "users_age") | `{id: 8, on: users(age)}` |
+| `07 8000000000000001` (users, id 1) | `('ana', 31)` |
+| `08 800000000000001f 8000000000000001` (index, age 31 → id 1) | ∅ |
 
 `orders` sorts before `users` in the catalog because `6f` ("o") is less than
 `75` ("u").
@@ -240,6 +259,8 @@ becomes `Get(7|1)`, which reads all twelve lines and keeps the last match,
 line 7: `('ana', 31)`.
 
 ### Queries become key-value operations
+
+In the shorthand used here, `7|2` stands for the bytes `07 8000000000000002`.
 
 | SQL | Storage operations |
 |---|---|
