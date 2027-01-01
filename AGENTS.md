@@ -57,7 +57,7 @@ direction), treat it as a structural change:
 
 Every commit passes `make check`: golangci-lint (vet, errcheck, staticcheck,
 formatting and more, configured in `.golangci.yml`), build, and race-enabled
-tests.
+tests. CI runs the same target on every pull request.
 A commit that leaves the tree failing it gets fixed before the next commit,
 never stacked on.
 

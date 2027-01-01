@@ -96,6 +96,9 @@ Settled with the user on 2027-01-01. Reopen only by explicit decision.
   into `.bin/`, with the version in the file name so a bump reinstalls. This
   refines the pattern from the user's `aurora` Makefile, which checks only
   that the binary exists.
+- **CI.** GitHub Actions runs `make check` on every pull request, whatever its
+  base, so each step of a stack gets its own result and uses the same pinned
+  linter as a laptop.
 - **Git.** Each phase is split into steps of one concept each (~400 changed
   lines at most, tests excluded). Each step is a stacked PR whose body is study
   material; the user merges bottom-up with merge commits. An annotated tag
