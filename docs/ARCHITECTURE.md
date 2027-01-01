@@ -279,10 +279,68 @@ secondary indexes, the same one InnoDB performs.
 
 Table names live in the **catalog**, which is itself a set of keys in the same
 keyspace. Its prefix is a constant compiled into Hound, so on startup the
-database finds it without consulting anything: `Scan(0|, 1|)` reads every
+database finds it without consulting anything: `Scan(00, 01)` reads every
 table definition and rebuilds the name → id map. SQLite solves the same
 chicken-and-egg problem by keeping `sqlite_schema` at page 1 of the file;
 PostgreSQL gives its catalog tables fixed OIDs known at compile time.
+
+### The catalog cache
+
+Every statement must turn a table name into its id before it can build a
+single key, but that lookup never touches storage. The catalog is read from
+disk once and kept in memory:
+
+```
+Startup (once)                          Each statement
+──────────────                          ──────────────
+Scan(00, 01) on disk                    SELECT * FROM users WHERE id = 1
+   │                                           │
+   ▼                                           ▼
+in-memory catalog ──────────────────▶   catalog["users"] → id 07   (hash map, RAM)
+  "users"     → {id 07, columns}               │
+  "users_age" → {id 08, on users(age)}         ▼
+  "orders"    → {id 09, columns}        Get(07 8000000000000001)   (the only storage access)
+```
+
+- **Startup:** one scan of the catalog prefix fills an in-memory hash map.
+- **Each statement:** names resolve once, while the statement is planned
+  (*binding*), not once per row: an average O(1) map lookup in RAM.
+- **DDL** (`CREATE`, `DROP`): writes the catalog keys in storage and updates
+  the cache, so the two never disagree.
+
+Reading the catalog from storage on every statement would cost a storage
+lookup each time: O(n) in the naive store, O(log n) in a B+Tree.
+
+The hard part is **cache invalidation**: when one connection changes the
+schema, how do the others learn? Hound runs as a single server process that
+owns the cache, so DDL simply updates it. Systems where many processes share
+the data need more: PostgreSQL broadcasts invalidation messages to every
+backend's *relcache* and *syscache*, and SQLite keeps a **schema cookie**, a
+counter in the file header that every DDL bumps and every connection checks
+before running a statement, reloading the schema when it changed.
+
+### How catalog values are encoded (open)
+
+The walkthrough shows schema values as `{id: 7, columns: ...}` for
+readability only; their format is decided at the Phase 05 kickoff. JSON is
+unusual for a relational catalog: it lacks exact 64-bit integers and strong
+types, costs parsing and space, and has no schema of its own. Real systems
+reuse their own machinery instead:
+
+| System | Catalog storage |
+|---|---|
+| PostgreSQL | Ordinary tables (`pg_class`, `pg_attribute`) in the normal row format; `SELECT * FROM pg_class` works |
+| SQLite | The original `CREATE TABLE` text in `sqlite_schema`, re-parsed on open |
+| MySQL 8 | A data dictionary in InnoDB tables (`.frm` files before 8.0) |
+| CockroachDB | Protobuf-encoded descriptors in a system table |
+
+The two candidates for Hound:
+
+- **SQLite style:** store the `CREATE TABLE` text and re-parse it at startup
+  with Hound's own parser (Phase 04). Simple and readable on disk.
+- **PostgreSQL style:** catalog tables (`hound_tables`, `hound_columns`)
+  encoded with Hound's own row format (Phase 05), queryable with plain SQL;
+  only the catalog tables' own schema is hard-coded, to bootstrap.
 
 ### Order-preserving encoding
 

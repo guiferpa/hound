@@ -60,6 +60,15 @@ Spaced repetition keeps early phases fresh until the interview.
   explanation, which is what the interview tests.
 - **01-29 .. 01-31:** filter the deck by `hound::interview` and `hound::big-o`.
 
+## Open questions
+
+Decided at the kickoff of the phase named, then moved to the decision log.
+
+- **Catalog value format** (Phase 05): store each table's `CREATE TABLE`
+  text and re-parse it on startup (SQLite style), or store the catalog as
+  system tables in Hound's own row format (PostgreSQL style). Options and
+  trade-offs in `ARCHITECTURE.md`, "How catalog values are encoded".
+
 ## Decision log
 
 Settled with the user on 2027-01-01. Reopen only by explicit decision.
