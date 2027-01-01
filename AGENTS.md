@@ -41,17 +41,13 @@ decision: propose it, then record the outcome in the roadmap's decision log.
 
 ## The gate
 
-Every commit passes all of these, run from the repository root:
+Every commit passes `make check` (formatting, build, vet, race-enabled tests).
+A commit that leaves the tree failing it gets fixed before the next commit,
+never stacked on.
 
-```sh
-gofmt -l .            # prints nothing
-go build ./...
-go vet ./...
-go test -race ./...
-```
-
-A commit that leaves the tree failing any of them gets fixed before the next
-commit, never stacked on.
+The `Makefile` is the entry point for every job: run `make` to list them. When
+a new recurring job appears (running the server, a fuzz target), add a target
+for it.
 
 ## Commits
 
