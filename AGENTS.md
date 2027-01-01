@@ -11,29 +11,33 @@ it holds the phase list, the cut line, and the log of settled design decisions.
 
 - Talk to the user in **Portuguese**.
 - Write everything that lands in the repository in **English**: code, comments,
-  docs, commit messages, tags.
+  docs, commit messages, pull requests, tags.
 
 ## Phases
 
-All work happens inside a numbered phase from the roadmap. A phase runs in this
-order:
+All work happens inside a numbered phase from the roadmap, split into
+**steps**. A step teaches one concept and is sized to study in one sitting:
+aim for at most ~400 changed lines, tests excluded. Each step is one pull
+request (see below). A phase runs in this order:
 
 1. **Kickoff.** Present the phase to the user: the problem it solves, the
-   concepts and data structures involved, and the planned commits. Wait for the
-   user's go-ahead before writing code.
-2. **Build.** Implement in small commits. Each commit passes the gate (below)
-   and leaves the database working end to end.
-3. **Document.** Write `docs/phases/NN-slug.md` from
-   [`docs/phases/TEMPLATE.md`](docs/phases/TEMPLATE.md). Every section filled;
-   every data structure gets its Big-O table.
-4. **Close.** In the phase's final commit, mark the phase done in
-   `docs/ROADMAP.md`. Then create an annotated tag `phase-NN`.
+   concepts and data structures involved, and its steps with the commits
+   planned for each. Wait for the user's go-ahead before writing code.
+2. **Build.** Deliver the steps in order, each on its own stacked branch and
+   PR. Every commit passes the gate (below) and leaves the database working
+   end to end.
+3. **Document.** In the phase's last step, write `docs/phases/NN-slug.md` from
+   [`docs/phases/TEMPLATE.md`](docs/phases/TEMPLATE.md) and mark the phase done
+   in `docs/ROADMAP.md`. Every template section filled; every data structure
+   gets its Big-O table.
+4. **Close.** After the user merges the phase's last PR, create an annotated
+   tag `phase-NN` on that merge commit and push it.
 
 A phase is done when its roadmap deliverable works, its tests cover the new
 behaviour, its doc is complete, and the tag exists.
 
-Changing scope (adding, dropping, reordering phases) is the user's decision:
-propose it, then record the outcome in the roadmap's decision log.
+Changing scope (adding, dropping, reordering phases or steps) is the user's
+decision: propose it, then record the outcome in the roadmap's decision log.
 
 ## The gate
 
@@ -57,7 +61,6 @@ commit, never stacked on.
 - Blank line, then a body wrapped at 72 columns explaining **what** changed and
   **why**, including the trade-off taken when one exists.
 - Trailer `Phase: NN` naming the roadmap phase.
-- Commit on `main`. Push only when the user asks.
 
 ```
 btree: split leaf nodes on overflow
@@ -69,6 +72,24 @@ which bounds tree height at O(log n).
 
 Phase: 09
 ```
+
+## Pull requests
+
+Each PR is **study material**: the user follows the project and reviews for
+the interview by reading PRs in stack order, so a PR must teach its step to
+someone reading it cold.
+
+- **Stack.** One branch per step, named `phase-NN/S-slug`
+  (`phase-09/2-leaf-split`), created from the previous step's branch, with the
+  PR's base set to that branch. The bottom of the stack targets `main`.
+- **Title.** `Phase NN.S: <summary>` (`Phase 09.2: Split leaves on overflow`).
+- **Body.** Fill every section of
+  [`.github/pull_request_template.md`](.github/pull_request_template.md),
+  including links to the previous and next PRs in the stack.
+- **Merge.** The user reviews and merges bottom-up with a merge commit, so every
+  commit survives in `main`. Only the user merges; reach `main` through PRs.
+- **Restack.** When a lower branch changes, rebase the branches above it with
+  `git rebase --update-refs` and force-push them with `--force-with-lease`.
 
 ## Dependencies
 

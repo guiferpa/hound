@@ -80,4 +80,8 @@ Settled with the user on 2027-01-01. Reopen only by explicit decision.
   module pulls third-party dependencies, so nothing is imported.
 - **Docs.** English, one file per phase under `docs/phases/`, from the template,
   each ending with an interview angle.
-- **Git.** Small commits on `main`, annotated tag `phase-NN` per finished phase.
+- **Git.** Each phase is split into steps of one concept each (~400 changed
+  lines at most, tests excluded). Each step is a stacked PR whose body is study
+  material; the user merges bottom-up with merge commits. An annotated tag
+  `phase-NN` marks each finished phase. Chosen over one PR per phase, which
+  would make large phases (B+Tree, LSM) too big to study in one sitting.
