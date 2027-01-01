@@ -7,7 +7,8 @@ review before the interview on ~2027-01-31.
 Each milestone leaves a fully working database; later phases make it better,
 never make it work for the first time.
 
-Status: ⬜ planned · 🔨 in progress · ✅ done
+Status: ⬜ planned · 🔨 in progress · ✅ done. Step-by-step progress, with
+every pull request, lives in [`PROGRESS.md`](PROGRESS.md).
 
 ## Phases
 
@@ -46,6 +47,34 @@ Postgres wire protocol.
 | 3 | 01-15 .. 01-21 | 08–10 (Milestone B) |
 | 4 | 01-22 .. 01-28 | 11–13 (Milestone C) |
 | — | 01-29 .. 01-31 | review phase docs, mock interviews |
+
+## Review routine
+
+Spaced repetition keeps early phases fresh until the interview.
+
+- **Daily, 10–15 min:** review the Anki deck. Rebuild it with `make cards` and
+  import `dist/hound-anki.txt` (File → Import); re-importing updates existing
+  cards by id instead of duplicating them.
+- **Weekly, Sunday, 20 min:** explain out loud, in English, the "Interview
+  angle" of each phase finished that week. Anki trains recall; speaking trains
+  explanation, which is what the interview tests.
+- **01-29 .. 01-31:** filter the deck by `hound::interview` and `hound::big-o`.
+
+## Open questions
+
+Decided at the kickoff of the phase named, then moved to the decision log.
+
+- **Catalog value format** (Phase 05): store each table's `CREATE TABLE`
+  text and re-parse it on startup (SQLite style), or store the catalog as
+  system tables in Hound's own row format (PostgreSQL style). Options and
+  trade-offs in `ARCHITECTURE.md`, "How catalog values are encoded".
+- **Row layout** (Phase 05): one key-value pair per row, the plan, or one
+  pair per column. See `ARCHITECTURE.md`, "Rows are whole values".
+- **Catalog cache and ids** (Phase 05): start without the cache, reading
+  catalog entries from storage on every statement, benchmark it, then add the
+  in-memory map and measure the gain (naive first, then optimize). Allocate
+  table and index ids from a counter that only grows, so ids are never
+  reused. See `ARCHITECTURE.md`, "The catalog cache".
 
 ## Decision log
 
@@ -99,6 +128,11 @@ Settled with the user on 2027-01-01. Reopen only by explicit decision.
 - **CI.** GitHub Actions runs `make check` on every pull request, whatever its
   base, so each step of a stack gets its own result and uses the same pinned
   linter as a laptop.
+- **Review.** Flashcards live in the repository as one TSV per phase, added
+  with each step PR, and `make cards` turns them into an Anki import file with
+  stable ids. Chosen over writing our own spaced-repetition tool, which would
+  compete with the database for the time budget; it stays a possible
+  post-interview stretch (SM-2 scheduling with a min-heap of due dates).
 - **Git.** Each phase is split into steps of one concept each (~400 changed
   lines at most, tests excluded). Each step is a stacked PR whose body is study
   material; the user merges bottom-up with merge commits. An annotated tag

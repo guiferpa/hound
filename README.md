@@ -6,6 +6,8 @@ the data structures and algorithms behind each of them.
 
 - Plan and design decisions: [`docs/ROADMAP.md`](docs/ROADMAP.md)
 - Structure and package map: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)
+- Progress, step by step, with every pull request: [`docs/PROGRESS.md`](docs/PROGRESS.md)
+- Flashcards for spaced-repetition review, importable into Anki: [`docs/cards/`](docs/cards/) (`make cards`)
 - One explainer per phase: [`docs/phases/`](docs/phases/)
 - Working rules for contributors and agents: [`AGENTS.md`](AGENTS.md)
 
