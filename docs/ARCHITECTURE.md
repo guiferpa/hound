@@ -43,6 +43,8 @@ Imports point inward, toward the ports:
 - The core imports ports, never adapters.
 - Only a **composition root** (a `main` package under `cmd/`) imports both and
   wires a concrete adapter into the core.
+- Test code is exempt: a port's examples and contract tests may import
+  adapters to run against a real engine.
 
 This is what lets Hound swap a skip list for a B+Tree with a one-line change in
 `main`, and run the same test suite against every engine.
@@ -76,20 +78,118 @@ Everything lives under `internal/`: Hound is an application, not a library, and
 
 ## The storage port
 
-Defined in [`internal/storage/storage.go`](../internal/storage/storage.go).
-The contract in short:
+Defined in [`internal/storage/storage.go`](../internal/storage/storage.go),
+with runnable examples in
+[`internal/storage/example_test.go`](../internal/storage/example_test.go)
+that `make check` executes, so they cannot drift from the code.
+
+Rules that hold for every operation:
 
 - Keys and values are opaque bytes; keys are ordered by `bytes.Compare`.
-- Keys are non-empty, so a `nil` bound in `Scan` means unbounded.
-- `Scan(start, end)` covers the half-open range `[start, end)` in ascending
-  order.
-- Deleting a missing key succeeds.
-- Engines are safe for concurrent use and copy slices across the boundary.
+- Keys are non-empty (`ErrEmptyKey` otherwise), so a `nil` bound in `Scan`
+  can mean unbounded.
+- After `Close`, every call returns `ErrClosed`.
+- Engines are safe for concurrent use and copy slices across the boundary in
+  both directions, so caller and engine never share a buffer.
 
 Why ordered key-value and not something richer: it is the narrowest interface
 every planned engine can implement, and ordering is all the relational layer
 needs to lay out tables and indexes as key ranges. CockroachDB, TiDB and
 MyRocks layer SQL over a key-value store the same way.
+
+### Get: point lookup
+
+`Get(key) → (value, error)` returns the live value of **one exact key**, or
+`ErrNotFound`.
+
+```go
+value, err := engine.Get([]byte{0x07, 0x01})   // users, id 1
+if errors.Is(err, storage.ErrNotFound) { ... }  // no such row
+```
+
+The relational layer uses it for `WHERE id = 1` on a primary key, and for the
+second half of an index lookup: the index yields a primary key, `Get` fetches
+the row.
+
+### Put: insert or replace
+
+`Put(key, value) → error` stores `value` under `key`. There is no separate
+insert and update: a new key is inserted, an existing key has its value
+replaced entirely. An empty value is a real value, distinct from a missing
+key. `INSERT` and `UPDATE` both become `Put`, and an `UPDATE` puts the whole
+re-encoded row (see "Rows are whole values").
+
+### Delete: remove a key
+
+`Delete(key) → error` removes `key`. Deleting a key that is not there
+succeeds, which makes `Delete` **idempotent**: retrying it after a timeout or
+a crash is always safe. How the removal happens is the adapter's business: the
+naive store and the LSM-Tree append a tombstone, the skip list and the B+Tree
+unlink the entry.
+
+### Scan: range query
+
+`Scan(start, end) → (Iterator, error)` returns the live keys `k` with
+`start <= k < end`, in ascending order, regardless of the order they were
+written in.
+
+```go
+it, err := engine.Scan([]byte{0x07}, []byte{0x08})  // every key starting with 07
+if err != nil { ... }
+defer it.Close()
+for it.Next() {
+	use(it.Key(), it.Value())
+}
+if err := it.Err(); err != nil { ... }
+```
+
+- **Half-open** `[start, end)`: adjacent ranges such as `[a, b)` and `[b, c)`
+  neither overlap nor leave a gap, and `start == end` is an empty range.
+- **`nil` bounds** are open: `Scan(nil, nil)` reads the whole keyspace.
+- **Prefix scan**: every key starting with `p` is `[p, p with its last byte
+  incremented)`. A whole table is `Scan(07, 08)`; the whole catalog is
+  `Scan(00, 01)`.
+- **Iterator, not a slice**: results stream one pair at a time in O(1) extra
+  memory, and the caller can stop early, as `LIMIT` does, without the engine
+  reading the rest. `Key` and `Value` are valid until the next `Next`; copy
+  them to keep them.
+
+The relational layer uses `Scan` for full table scans, primary key ranges
+(`WHERE id BETWEEN 10 AND 20`), index lookups (`WHERE age = 30` scans the
+index prefix for that age), and loading the catalog at startup.
+
+### Why Get is not just a Scan
+
+`Get(k)` returns the same answer as scanning `[k, k followed by a 00 byte)`,
+the smallest range holding only `k`. It stays a separate operation because
+engines can answer a single exact key much faster than a range:
+
+- No iterator to allocate, position and close.
+- A hash index can serve `Get` in O(1) but cannot serve `Scan` at all, since
+  hashing destroys order.
+- An LSM-Tree checks a **bloom filter** before reading each on-disk file: the
+  filter can prove a key is absent, skipping the file. That works for one
+  exact key, not for a range.
+
+### Close
+
+`Close() → error` releases files and memory. It is not idempotent: a second
+call returns `ErrClosed`, like every other call after the first.
+
+### Cost per adapter
+
+The same port, very different costs. n is the number of keys (for the naive
+store, the number of lines ever written), k the number of keys a scan
+returns. Only the naive store exists today; the rest is the plan.
+
+| Operation | naive (00) | skip list (02) | B+Tree (09) | LSM-Tree (15) |
+|---|---|---|---|---|
+| `Get` | O(n) | O(log n) expected | O(log n) | O(log n) per level, bloom filters skip most files |
+| `Put` | O(1) | O(log n) expected | O(log n) | O(log n) into memory, compaction amortized |
+| `Delete` | O(1) | O(log n) expected | O(log n) | O(log n), a tombstone |
+| `Scan` | O(n + k²) | O(log n + k) | O(log n + k) | O(log n + k), merging levels |
+
+The naive store's numbers are what every later engine is measured against.
 
 ## From tables to keys
 
