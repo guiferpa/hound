@@ -14,7 +14,7 @@ every pull request, lives in [`PROGRESS.md`](PROGRESS.md).
 
 | # | Phase | Data structures & algorithms | Est. | Σ | Status |
 |---|---|---|---|---|---|
-| 00 | **Why a database?** The ordered key-value **storage port**, a naive append-only file adapter, and tests that expose its failures | linear scan O(n), torn writes | 3h | 3h | 🔨 |
+| 00 | **[Why a database?](phases/00-why-a-database.md)** The ordered key-value **storage port**, a naive append-only file adapter, and tests that expose its failures | linear scan O(n), torn writes | 3h | 3h | ✅ |
 | 01 | **Skeleton**: storage contract test suite, `cmd/houndd` and `cmd/hound` stubs, import-direction check | interface design, contract tests | 1h | 4h | ⬜ |
 | 02 | **Skip list** in-memory storage adapter | skip list, randomized O(log n) | 3h | 7h | ⬜ |
 | 03 | SQL **lexer** | finite automaton | 2h | 9h | ⬜ |
