@@ -39,6 +39,20 @@ behaviour, its doc is complete, and the tag exists.
 Changing scope (adding, dropping, reordering phases or steps) is the user's
 decision: propose it, then record the outcome in the roadmap's decision log.
 
+## Structure
+
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the ports-and-adapters
+layout, the dependency rule, and the package map. Read it before adding a
+package or an import between packages.
+
+The structure evolves with the user's feedback. When feedback changes how the
+code is organized (a package moved, split, renamed, or a new dependency
+direction), treat it as a structural change:
+
+1. Change the code and `docs/ARCHITECTURE.md` in the same commit, so the doc
+   always matches the tree.
+2. Record the decision and its reason in the roadmap's decision log.
+
 ## The gate
 
 Every commit passes `make check` (formatting, build, vet, race-enabled tests).
