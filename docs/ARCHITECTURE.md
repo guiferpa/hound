@@ -59,7 +59,7 @@ are its subpackages.
 |---|---|---|
 | `internal/storage` | Driven port: `Engine`, `Iterator`, shared errors | ✅ Phase 00 |
 | `internal/storage/naive` | Adapter: append-only text log, linear scans | ✅ Phase 00 |
-| `internal/storage/storagetest` | Contract test suite every adapter must pass | ⬜ Phase 01 |
+| `internal/storage/storagetest` | Contract test suite every adapter must pass | ✅ Phase 01 |
 | `cmd/houndd` | Server binary; composition root | ⬜ Phase 01 |
 | `cmd/hound` | CLI client: speaks SQL to `houndd`, never opens a data file. Dev builds only (`-tags dev`) add `hound kv`, which opens a storage adapter directly for debugging | ⬜ Phase 01 |
 | `internal/storage/skiplist` | Adapter: in-memory skip list | ⬜ Phase 02 |
@@ -627,8 +627,54 @@ One keyspace keeps Phase 13 (transactions) simple, which is why Hound uses it.
 
 ## Adding a storage adapter
 
-1. Create `internal/storage/<name>` implementing `storage.Engine`.
-2. Run the contract suite from `internal/storage/storagetest` against it
-   (available from Phase 01).
-3. Add it to the benchmarks that compare engines.
-4. Add a row to the package map above.
+The port's doc comments are the contract, and `internal/storage/storagetest`
+turns each promise into a test. An adapter is done when it passes that suite;
+nothing else in the tree needs to know it exists.
+
+1. Create `internal/storage/<name>` with a type that implements
+   `storage.Engine`, and assert it at compile time:
+
+   ```go
+   var _ storage.Engine = (*Tree)(nil)
+   ```
+
+2. Run the contract suite from the adapter's own tests. The opener returns a
+   fresh, empty engine; the suite closes it:
+
+   ```go
+   func TestContract(t *testing.T) {
+   	storagetest.Run(t, func(t *testing.T) storage.Engine {
+   		return New()
+   	})
+   }
+   ```
+
+3. Test what only this adapter has in its own package: its on-disk format,
+   surviving a reopen (an in-memory engine cannot), node splits, its own
+   failure modes.
+4. Add it to the benchmarks that compare engines.
+5. Add a row to the package map above.
+
+### What belongs in the suite
+
+Only what the port promises. A test goes into `storagetest` when every
+adapter, present or future, must pass it. Otherwise it stays with the adapter:
+
+| Behaviour | Where | Why |
+|---|---|---|
+| `Scan` returns keys in order, half-open range | suite | the port promises it |
+| `Delete` of a missing key succeeds | suite | the port promises it |
+| Engine agrees with a Go map over random operations | suite | the model: the port's semantics, executable |
+| Iterators see a snapshot | naive | the port does not promise it; a B+Tree iterator may see later writes |
+| Data survives closing and reopening | naive | the skip list lives in memory |
+| A torn line makes reads fail | naive | a failure to remove, not a promise |
+
+When a later phase fixes a Phase 00 failure, its test moves into the suite with
+the opposite assertion, and every adapter from then on must pass it.
+
+The last test in the suite, `MatchesModel`, is a **model-based test**. It
+applies 400 random `Put`/`Delete`/`Get`/`Scan` calls, from a fixed seed, to
+the engine and to a plain Go map (the **model**), and compares them after every
+step. The map is obviously correct, so any disagreement is an engine bug.
+Tables of hand-picked cases catch the bugs you thought of; the model catches
+the ones you did not, such as an off-by-one at a range bound after a delete.
