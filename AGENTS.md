@@ -55,7 +55,9 @@ direction), treat it as a structural change:
 
 ## The gate
 
-Every commit passes `make check` (formatting, build, vet, race-enabled tests).
+Every commit passes `make check`: golangci-lint (vet, errcheck, staticcheck,
+formatting and more, configured in `.golangci.yml`), build, and race-enabled
+tests.
 A commit that leaves the tree failing it gets fixed before the next commit,
 never stacked on.
 
@@ -114,6 +116,9 @@ Within the stdlib, the structures under study are **hand-rolled**:
 - Tests may use those stdlib versions as an **oracle** to check ours.
 - Primitives stay available: `os`, `io`, `bufio`, `net`, `sync`,
   `encoding/binary`, `hash/crc32`, `hash/fnv`, `testing`, and the like.
+
+Development tools are binaries, never module requirements: the `Makefile`
+installs each one, pinned, into `.bin/` on first use (golangci-lint today).
 
 When a library seems worth it, ask the user; an approved exception gets recorded
 in the roadmap's decision log.

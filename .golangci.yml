@@ -1,0 +1,20 @@
+# golangci-lint v2 configuration. Start small and grow: every linter here
+# must earn its place by catching bugs that matter for a database.
+version: "2"
+
+linters:
+  # govet, errcheck, staticcheck, unused, ineffassign. errcheck matters most
+  # here: an ignored Close or Sync error is silent data loss.
+  default: standard
+  enable:
+    - errorlint # compare errors with errors.Is/As, as the storage port requires
+    - misspell # docs are study material; keep them clean
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/guiferpa/hound

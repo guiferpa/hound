@@ -90,6 +90,12 @@ Settled with the user on 2027-01-01. Reopen only by explicit decision.
   any structural change.
 - **Jobs.** A `Makefile` is the entry point for build, test, bench and the
   commit gate (`make check`).
+- **Lint.** golangci-lint v2 runs in the gate, chiefly for `errcheck`: in a
+  database an ignored `Close` or `Sync` error is silent data loss. It is a
+  development tool, not a dependency: the `Makefile` installs a pinned version
+  into `.bin/`, with the version in the file name so a bump reinstalls. This
+  refines the pattern from the user's `aurora` Makefile, which checks only
+  that the binary exists.
 - **Git.** Each phase is split into steps of one concept each (~400 changed
   lines at most, tests excluded). Each step is a stacked PR whose body is study
   material; the user merges bottom-up with merge commits. An annotated tag
