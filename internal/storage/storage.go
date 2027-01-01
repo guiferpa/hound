@@ -76,6 +76,7 @@ type Iterator interface {
 	// Err returns the first error met while iterating, if any.
 	Err() error
 
-	// Close releases the iterator's resources.
+	// Close releases the iterator's resources. After Close, Next returns
+	// false.
 	Close() error
 }
