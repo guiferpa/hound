@@ -14,3 +14,9 @@ status change. Phase-level status lives in [`ROADMAP.md`](ROADMAP.md).
 | 00.1 | The storage port and the project's shape | [#1](https://github.com/guiferpa/hound/pull/1) | ![state](https://img.shields.io/github/pulls/detail/state/guiferpa/hound/1) |
 | 00.2 | The naive store, a database that is just a file | [#2](https://github.com/guiferpa/hound/pull/2) | ![state](https://img.shields.io/github/pulls/detail/state/guiferpa/hound/2) |
 | 00.3 | The failure modes, measured | [#3](https://github.com/guiferpa/hound/pull/3) | ![state](https://img.shields.io/github/pulls/detail/state/guiferpa/hound/3) |
+
+## Phase 01 — Skeleton
+
+| Step | Title | PR | State |
+|---|---|---|---|
+| 01.1 | The contract suite: one set of tests for every engine | [#4](https://github.com/guiferpa/hound/pull/4) | ![state](https://img.shields.io/github/pulls/detail/state/guiferpa/hound/4) |
