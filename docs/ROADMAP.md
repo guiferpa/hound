@@ -13,8 +13,8 @@ Status: ⬜ planned · 🔨 in progress · ✅ done
 
 | # | Phase | Data structures & algorithms | Est. | Σ | Status |
 |---|---|---|---|---|---|
-| 00 | **Why a database?** A naive file-backed store plus tests that expose its failures | linear scan O(n), torn writes | 2h | 2h | ⬜ |
-| 01 | **Skeleton**: `cmd/houndd`, `cmd/hound`, the ordered key-value **storage port** and its contract test suite | interface design | 2h | 4h | ⬜ |
+| 00 | **Why a database?** The ordered key-value **storage port**, a naive append-only file adapter, and tests that expose its failures | linear scan O(n), torn writes | 3h | 3h | 🔨 |
+| 01 | **Skeleton**: storage contract test suite, `cmd/houndd` and `cmd/hound` stubs, import-direction check | interface design, contract tests | 1h | 4h | ⬜ |
 | 02 | **Skip list** in-memory storage adapter | skip list, randomized O(log n) | 3h | 7h | ⬜ |
 | 03 | SQL **lexer** | finite automaton | 2h | 9h | ⬜ |
 | 04 | SQL **parser**: recursive descent, Pratt expressions, AST | trees, recursion, precedence | 4h | 13h | ⬜ |
@@ -80,6 +80,25 @@ Settled with the user on 2027-01-01. Reopen only by explicit decision.
   module pulls third-party dependencies, so nothing is imported.
 - **Docs.** English, one file per phase under `docs/phases/`, from the template,
   each ending with an interview angle.
+- **Naive store as an adapter.** Phase 00's naive file store implements the
+  storage port, so the same benchmark later compares naive, skip list and
+  B+Tree and shows O(n) against O(log n) in numbers. This pulls the port from
+  Phase 01 into Phase 00.
+- **Package layout.** Packages are named for what they provide (`storage`,
+  with adapters as subpackages), not for their layer. `docs/ARCHITECTURE.md`
+  is the living description of the structure, updated in the same commit as
+  any structural change.
+- **Jobs.** A `Makefile` is the entry point for build, test, bench and the
+  commit gate (`make check`).
+- **Lint.** golangci-lint v2 runs in the gate, chiefly for `errcheck`: in a
+  database an ignored `Close` or `Sync` error is silent data loss. It is a
+  development tool, not a dependency: the `Makefile` installs a pinned version
+  into `.bin/`, with the version in the file name so a bump reinstalls. This
+  refines the pattern from the user's `aurora` Makefile, which checks only
+  that the binary exists.
+- **CI.** GitHub Actions runs `make check` on every pull request, whatever its
+  base, so each step of a stack gets its own result and uses the same pinned
+  linter as a laptop.
 - **Git.** Each phase is split into steps of one concept each (~400 changed
   lines at most, tests excluded). Each step is a stacked PR whose body is study
   material; the user merges bottom-up with merge commits. An annotated tag

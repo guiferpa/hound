@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  # Every pull request, whatever its base: in a stack, most PRs target the
+  # branch of the step below them, not main.
+  pull_request:
+
+jobs:
+  check:
+    name: make check
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      # The Makefile pins tool versions in file names, so its hash is a
+      # precise cache key for .bin/.
+      - uses: actions/cache@v6
+        with:
+          path: .bin
+          key: tools-${{ runner.os }}-${{ hashFiles('Makefile') }}
+
+      # The same target as a laptop, with the same pinned linter.
+      - run: make check

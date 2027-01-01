@@ -39,19 +39,31 @@ behaviour, its doc is complete, and the tag exists.
 Changing scope (adding, dropping, reordering phases or steps) is the user's
 decision: propose it, then record the outcome in the roadmap's decision log.
 
+## Structure
+
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) describes the ports-and-adapters
+layout, the dependency rule, and the package map. Read it before adding a
+package or an import between packages.
+
+The structure evolves with the user's feedback. When feedback changes how the
+code is organized (a package moved, split, renamed, or a new dependency
+direction), treat it as a structural change:
+
+1. Change the code and `docs/ARCHITECTURE.md` in the same commit, so the doc
+   always matches the tree.
+2. Record the decision and its reason in the roadmap's decision log.
+
 ## The gate
 
-Every commit passes all of these, run from the repository root:
+Every commit passes `make check`: golangci-lint (vet, errcheck, staticcheck,
+formatting and more, configured in `.golangci.yml`), build, and race-enabled
+tests. CI runs the same target on every pull request.
+A commit that leaves the tree failing it gets fixed before the next commit,
+never stacked on.
 
-```sh
-gofmt -l .            # prints nothing
-go build ./...
-go vet ./...
-go test -race ./...
-```
-
-A commit that leaves the tree failing any of them gets fixed before the next
-commit, never stacked on.
+The `Makefile` is the entry point for every job: run `make` to list them. When
+a new recurring job appears (running the server, a fuzz target), add a target
+for it.
 
 ## Commits
 
@@ -104,6 +116,9 @@ Within the stdlib, the structures under study are **hand-rolled**:
 - Tests may use those stdlib versions as an **oracle** to check ours.
 - Primitives stay available: `os`, `io`, `bufio`, `net`, `sync`,
   `encoding/binary`, `hash/crc32`, `hash/fnv`, `testing`, and the like.
+
+Development tools are binaries, never module requirements: the `Makefile`
+installs each one, pinned, into `.bin/` on first use (golangci-lint today).
 
 When a library seems worth it, ask the user; an approved exception gets recorded
 in the roadmap's decision log.

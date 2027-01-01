@@ -8,3 +8,6 @@
 # Local database files
 *.db
 *.wal
+
+# Project-local tools installed by the Makefile
+/.bin/
